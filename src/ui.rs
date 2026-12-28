@@ -10,12 +10,29 @@ use windows_sys::{
     core::w,
 };
 
+thread_local! {
+    static UPDATES: RefCell<update::Updater> = RefCell::new(update::Updater::default());
+}
 unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
         match msg {
             WM_COMMAND if wp == 2 => {
                 RUN.fetch_xor(true, Relaxed);
                 update(hwnd);
+            }
+            WM_COMMAND if wp == 4 => {
+                if UPDATES.with(|u| u.borrow().ready()) {
+                    DestroyWindow(hwnd);
+                    PostQuitMessage(1);
+                } else {
+                    UPDATES.with(|u| u.borrow_mut().ask());
+                }
+            }
+            WM_COMMAND if wp == 5 => {
+                let on = SendMessageW(GetDlgItem(hwnd, 5), 0xf0, 0, 0) as u32;
+                if let Ok(k) = windows_registry::CURRENT_USER.create(SETTINGS) {
+                    let _ = k.set_u32("Updates", on);
+                }
             }
             WM_TIMER => update(hwnd),
             WM_DESTROY => PostQuitMessage(0),
@@ -26,6 +43,32 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
 }
 unsafe fn update(hwnd: HWND) {
     unsafe {
+        UPDATES.with(|u| {
+            let mut u = u.borrow_mut();
+            u.poll(
+                GetForegroundWindow() == hwnd,
+                SendMessageW(GetDlgItem(hwnd, 5), 0xf0, 0, 0) == 1,
+            );
+            for (id, s) in [
+                (6, u.message.as_str()),
+                (
+                    4,
+                    if u.ready() {
+                        "Restart To Update"
+                    } else {
+                        "Check now"
+                    },
+                ),
+            ] {
+                let item = GetDlgItem(hwnd, id);
+                let mut buf = [0u16; 256];
+                let n = GetWindowTextW(item, buf.as_mut_ptr(), 256) as usize;
+                if !buf[..n].iter().copied().eq(s.encode_utf16()) {
+                    let text: Vec<_> = s.encode_utf16().chain([0]).collect();
+                    SetWindowTextW(item, text.as_ptr());
+                }
+            }
+        });
         let message = *STATUS.lock().unwrap();
         let text: Vec<u16> = message.encode_utf16().chain([0]).collect();
         let label = GetDlgItem(hwnd, 1);
@@ -75,7 +118,7 @@ pub fn show() {
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             430,
-            210,
+            305,
             null_mut(),
             null_mut(),
             instance,
@@ -107,6 +150,18 @@ pub fn show() {
                 40,
                 BS_DEFPUSHBUTTON as u32,
             ),
+            (4, w!("BUTTON"), w!("Check now"), 215, 156, 182, 34, 0),
+            (
+                5,
+                w!("BUTTON"),
+                w!("Automatic updates"),
+                18,
+                156,
+                190,
+                34,
+                BS_AUTOCHECKBOX as u32,
+            ),
+            (6, w!("STATIC"), w!(""), 12, 203, 390, 48, 1),
         ] {
             let item = CreateWindowExW(
                 0,
@@ -124,6 +179,11 @@ pub fn show() {
             );
             SendMessageW(item, WM_SETFONT, font as usize, 1);
         }
+        let enabled = windows_registry::CURRENT_USER
+            .open(SETTINGS)
+            .and_then(|k| k.get_u32("Updates"))
+            .unwrap_or(1);
+        SendMessageW(GetDlgItem(hwnd, 5), 0xf1, enabled as usize, 0);
         SetTimer(hwnd, 1, 250, None);
         ShowWindow(hwnd, SW_SHOW);
         let task = thread::spawn(worker);
@@ -136,5 +196,17 @@ pub fn show() {
         task.join().unwrap();
         DeleteObject(font);
         CloseHandle(lock);
+        UPDATES.with(|u| {
+            let mut u = u.borrow_mut();
+            if u.ready()
+                && let Err(e) = u.install(msg.wParam == 1, &[])
+            {
+                let text: Vec<_> = format!("Update failed. {e}")
+                    .encode_utf16()
+                    .chain([0])
+                    .collect();
+                MessageBoxW(null_mut(), text.as_ptr(), w!("USB Ethernet"), MB_ICONERROR);
+            }
+        });
     }
 }

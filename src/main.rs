@@ -1,5 +1,8 @@
 #![windows_subsystem = "windows"]
+mod release;
 mod setup;
+mod update;
+const SETTINGS: &str = r"Software\UsbEthernetRs";
 mod ui;
 use std::{
     cell::RefCell,

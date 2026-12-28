@@ -1,4 +1,4 @@
-﻿# USB Ethernet
+# USB Ethernet
 
 Use your Windows PC's wired connection on an Android phone or tablet. Plug in a USB data cable and leave the app running while you play. This can help if Wi-Fi is the part of your connection that keeps dropping. It won't fix a slow internet line or put you closer to a game server.
 
@@ -60,3 +60,9 @@ Close the app. Delete the **USB Ethernet** desktop shortcut and the folder `%LOC
 ## License
 
 [MIT](LICENSE) covers this project. See [third-party notices](THIRD-PARTY.txt) for the Windows bindings. Gnirehtet and Platform Tools keep their own licenses. This project is independent of Google, Genymobile and Supercell.
+
+## Updates
+
+Automatic updates check GitHub after startup and every five minutes. Turn them off in the main window or use **Check now** for a manual check. The app verifies the download size and SHA-256 digest against GitHub release metadata. Choose **Restart To Update** to apply a new version immediately or exit normally to apply it on close.
+
+Include the standalone `usb-ethernet.exe` alongside the installer in each stable GitHub release.

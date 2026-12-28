@@ -23,6 +23,11 @@ pub fn run() -> io::Result<()> {
     let dest = PathBuf::from(env::var_os("LOCALAPPDATA").ok_or(io::ErrorKind::NotFound)?)
         .join("UsbEthernetRs");
     if dest.join("usb-ethernet.exe").is_file() {
+        windows_registry::CURRENT_USER
+            .create(crate::SETTINGS)
+            .map_err(io::Error::other)?
+            .set_string("DisplayVersion", env!("CARGO_PKG_VERSION"))
+            .map_err(io::Error::other)?;
         fs::write(dest.join("LICENSE"), include_str!("../LICENSE"))?;
         fs::write(
             dest.join("THIRD-PARTY.txt"),
